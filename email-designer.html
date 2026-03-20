@@ -439,6 +439,41 @@
     font-size: 13px;
   }
 
+  /* ── Import Modal ── */
+  .import-tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .import-tab {
+    font-size: 12px; font-weight: 500; padding: 9px 16px;
+    color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent;
+    margin-bottom: -1px; transition: all 0.15s; background: none; border-top: none;
+    border-left: none; border-right: none; font-family: 'DM Sans', sans-serif;
+  }
+  .import-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .import-tab-content { display: none; }
+  .import-tab-content.active { display: block; }
+  .import-textarea {
+    width: 100%; min-height: 260px; resize: vertical;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    color: #a0d0a0; font-family: 'DM Mono', monospace; font-size: 11px;
+    line-height: 1.6; padding: 12px 14px; outline: none;
+  }
+  .import-textarea:focus { border-color: var(--accent); }
+  .drop-zone {
+    border: 2px dashed var(--border); border-radius: 8px;
+    padding: 48px 24px; text-align: center; cursor: pointer;
+    transition: all 0.2s; position: relative;
+  }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: #1a1a10; }
+  .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-zone-icon { font-size: 32px; margin-bottom: 12px; opacity: 0.5; }
+  .drop-zone-label { font-size: 14px; color: var(--text-muted); margin-bottom: 6px; }
+  .drop-zone-sub { font-size: 12px; color: var(--text-dim); }
+  .import-result {
+    margin-top: 12px; padding: 10px 14px; border-radius: 6px;
+    font-size: 13px; display: none;
+  }
+  .import-result.success { background: #0e1f0e; border: 1px solid #1e4a1e; color: var(--success); }
+  .import-result.error   { background: #1f0e0e; border: 1px solid #4a1e1e; color: var(--danger); }
+
   /* scrollbars */
   ::-webkit-scrollbar { width: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -455,6 +490,7 @@
   </div>
   <div class="header-spacer"></div>
   <button class="btn btn-ghost" onclick="clearAll()">Clear</button>
+  <button class="btn btn-ghost" onclick="showImport()">⬆ Import</button>
   <button class="btn btn-ghost" onclick="showSaves()">💾 Saves</button>
   <button class="btn btn-ghost" onclick="showPreview()">Preview</button>
   <button class="btn btn-primary" onclick="showExport()">Export HTML</button>
@@ -534,6 +570,44 @@
     <div id="propsContent" style="display:none"></div>
   </div>
 
+</div>
+
+<!-- Import Modal -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal" style="width:580px;">
+    <div class="modal-header">
+      <span class="modal-title">Import Email HTML</span>
+      <button class="btn btn-ghost" onclick="closeImport()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="import-tabs">
+        <button class="import-tab active" onclick="switchImportTab('paste')">Paste HTML</button>
+        <button class="import-tab" onclick="switchImportTab('file')">Upload File</button>
+      </div>
+
+      <!-- Paste tab -->
+      <div class="import-tab-content active" id="importTabPaste">
+        <textarea class="import-textarea" id="importPasteArea" placeholder="Paste your SerialMailer email HTML here…"></textarea>
+      </div>
+
+      <!-- File tab -->
+      <div class="import-tab-content" id="importTabFile">
+        <div class="drop-zone" id="dropZone">
+          <input type="file" accept=".html,.htm" onchange="handleFileSelect(this)">
+          <div class="drop-zone-icon">📄</div>
+          <div class="drop-zone-label">Drop an HTML file here, or click to browse</div>
+          <div class="drop-zone-sub">.html or .htm files only</div>
+        </div>
+        <textarea class="import-textarea" id="importFileArea" placeholder="File contents will appear here…" style="margin-top:12px;min-height:140px;"></textarea>
+      </div>
+
+      <div class="import-result" id="importResult"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeImport()">Cancel</button>
+      <button class="btn btn-primary" onclick="runImport()">Import & Replace Canvas</button>
+    </div>
+  </div>
 </div>
 
 <!-- Export Modal -->
@@ -1220,6 +1294,302 @@ function closePreview() {
 document.getElementById('emailCanvas').addEventListener('click', function(e) {
   if (e.target === this) { selectedId = null; renderCanvas(); renderProps(); }
 });
+
+// ── Import ─────────────────────────────────────────────
+
+function showImport() {
+  document.getElementById('importPasteArea').value = '';
+  document.getElementById('importFileArea').value = '';
+  document.getElementById('importResult').style.display = 'none';
+  switchImportTab('paste');
+  document.getElementById('importModal').classList.add('open');
+  setTimeout(() => document.getElementById('importPasteArea').focus(), 50);
+}
+
+function closeImport() {
+  document.getElementById('importModal').classList.remove('open');
+}
+
+function switchImportTab(tab) {
+  document.querySelectorAll('.import-tab').forEach((t,i) =>
+    t.classList.toggle('active', (i===0 && tab==='paste') || (i===1 && tab==='file')));
+  document.getElementById('importTabPaste').classList.toggle('active', tab==='paste');
+  document.getElementById('importTabFile').classList.toggle('active', tab==='file');
+}
+
+function handleFileSelect(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => { document.getElementById('importFileArea').value = e.target.result; };
+  reader.readAsText(file);
+}
+
+// Drop zone drag events
+document.addEventListener('DOMContentLoaded', () => {
+  const dz = document.getElementById('dropZone');
+  if (!dz) return;
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => { document.getElementById('importFileArea').value = ev.target.result; };
+    reader.readAsText(file);
+  });
+});
+
+function runImport() {
+  const pasteActive = document.getElementById('importTabPaste').classList.contains('active');
+  const html = pasteActive
+    ? document.getElementById('importPasteArea').value.trim()
+    : document.getElementById('importFileArea').value.trim();
+
+  if (!html) {
+    showImportResult('error', 'No HTML to import — paste some code or upload a file first.');
+    return;
+  }
+
+  try {
+    const parsed = parseEmailHTML(html);
+    if (parsed.blocks.length === 0) {
+      showImportResult('error', 'Could not detect any recognisable blocks in this HTML. Make sure it\'s a SerialMailer or Mailforge email.');
+      return;
+    }
+
+    if (blocks.length > 0 && !confirm(`Replace the current ${blocks.length} block(s) with the imported email?`)) return;
+
+    blocks = parsed.blocks;
+    idCounter = parsed.idCounter;
+    if (parsed.subject) document.getElementById('subjectInput').value = parsed.subject;
+    selectedId = null;
+    renderCanvas();
+    renderProps();
+    scheduleAutosave();
+    // Brief success flash before closing
+    showImportResult('success', `✓ Imported ${parsed.blocks.length} block${parsed.blocks.length!==1?'s':''}${parsed.subject ? ' · Subject: "'+parsed.subject+'"' : ''}`);
+    setTimeout(() => closeImport(), 1200);
+  } catch(e) {
+    showImportResult('error', 'Parse error: ' + e.message);
+  }
+}
+
+function showImportResult(type, msg) {
+  const el = document.getElementById('importResult');
+  el.className = 'import-result ' + type;
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+// ── HTML Parser ────────────────────────────────────────
+// Handles both Mailforge-exported HTML and typical SerialMailer custom HTML
+
+function parseEmailHTML(htmlStr) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(htmlStr, 'text/html');
+  const parsedBlocks = [];
+  let counter = 0;
+  function bid() { return 'b' + (++counter); }
+
+  // Helper: extract inline style value
+  function style(el, prop) {
+    if (!el) return null;
+    const s = el.getAttribute('style') || '';
+    const m = s.match(new RegExp(prop.replace('-','\\-') + '\\s*:\\s*([^;]+)', 'i'));
+    return m ? m[1].trim() : null;
+  }
+
+  function colorStyle(el, prop) {
+    const v = style(el, prop);
+    if (!v) return null;
+    // normalise rgb() → hex
+    const rgb = v.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+    if (rgb) return '#' + [rgb[1],rgb[2],rgb[3]].map(n => parseInt(n).toString(16).padStart(2,'0')).join('');
+    return v.startsWith('#') ? v : null;
+  }
+
+  function numStyle(el, prop, fallback) {
+    const v = style(el, prop);
+    if (!v) return fallback;
+    return parseFloat(v) || fallback;
+  }
+
+  function innerText(el) {
+    if (!el) return '';
+    // Convert <br> to \n before getting text
+    el.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+    return el.textContent.trim();
+  }
+
+  // Strategy 1: Mailforge-exported HTML (has block-cell class or recognisable structure)
+  // Walk all top-level <table> elements inside the email wrapper
+  const allTables = Array.from(doc.querySelectorAll('table table > tr > td > table, body > table table > tr > td > table'));
+
+  // Deduplicate — find the innermost content tables
+  // The email is: body > outer table > tr > td > content table > tr > td > [block tables]
+  // We want the block-level tables, not the wrappers
+
+  // Find the main content cell — look for the 600px wide table
+  let contentTd = null;
+  doc.querySelectorAll('table').forEach(t => {
+    const w = t.getAttribute('width');
+    if (w === '600' || style(t, 'max-width') === '600px') {
+      const td = t.querySelector('td');
+      if (td) contentTd = td;
+    }
+  });
+
+  // If we found the content wrapper, get its direct child tables
+  const blockTables = contentTd
+    ? Array.from(contentTd.children).filter(el => el.tagName === 'TABLE')
+    : Array.from(doc.querySelectorAll('body table')).filter(t => {
+        // fallback: any table not inside another table
+        return !t.parentElement.closest('table');
+      });
+
+  // If still nothing, grab all tables that look like blocks
+  const targets = blockTables.length > 0 ? blockTables : Array.from(doc.querySelectorAll('table'));
+
+  for (const table of targets) {
+    const td = table.querySelector('td');
+    if (!td) continue;
+
+    const tdStyle = td.getAttribute('style') || '';
+    const tableStyle = table.getAttribute('style') || '';
+    const bgColor = colorStyle(table, 'background') || colorStyle(td, 'background') ||
+                    colorStyle(table, 'background-color') || colorStyle(td, 'background-color') || '#ffffff';
+
+    // Detect padding from td style
+    const padMatch = tdStyle.match(/padding(?:-top)?[\s]*:[\s]*([\d.]+)px/i);
+    const padding = padMatch ? parseFloat(padMatch[1]) : 24;
+
+    // ── Button block: td contains a nested table with an <a> ──
+    const btnTable = td.querySelector('table td a');
+    if (btnTable) {
+      const a = btnTable;
+      const btnTd = a.closest('td');
+      const btnBg = colorStyle(btnTd, 'background') || colorStyle(btnTd, 'background-color') || '#e8a020';
+      const btnColor = colorStyle(a, 'color') || '#ffffff';
+      const btnFontSize = numStyle(a, 'font-size', 15);
+      const btnRadius = numStyle(btnTd, 'border-radius', 6);
+      const padH = numStyle(a, 'padding-left', 28) || numStyle(a, 'padding-right', 28) || 28;
+      const padV = numStyle(a, 'padding-top', 14) || numStyle(a, 'padding-bottom', 14) || 14;
+      const align = style(td, 'text-align') || 'center';
+      parsedBlocks.push({
+        id: bid(), type: 'button',
+        text: a.textContent.trim() || 'Click Here',
+        url: a.getAttribute('href') || 'https://',
+        bgColor: btnBg, textColor: btnColor,
+        fontSize: btnFontSize, align, padding,
+        btnPadH: padH, btnPadV: padV, borderRadius: btnRadius
+      });
+      continue;
+    }
+
+    // ── Image block ──
+    const img = td.querySelector('img');
+    if (img && !td.querySelector('a')) {
+      const src = img.getAttribute('src') || '';
+      const alt = img.getAttribute('alt') || '';
+      const imgW = parseInt(img.getAttribute('width')) || 536;
+      const widthPct = Math.round((imgW / 536) * 100);
+      const align = style(td, 'text-align') || 'center';
+      parsedBlocks.push({
+        id: bid(), type: 'image',
+        src, alt, align,
+        width: Math.min(100, Math.max(10, widthPct)),
+        padding, bgColor
+      });
+      continue;
+    }
+
+    // ── Divider block: td contains a div/td with border-top ──
+    const dividerEl = td.querySelector('[style*="border-top"]');
+    if (dividerEl) {
+      const bt = style(dividerEl, 'border-top') || '1px solid #dddddd';
+      const thicknessMatch = bt.match(/([\d.]+)px/);
+      const colorMatch = bt.match(/#[0-9a-fA-F]{3,6}/);
+      parsedBlocks.push({
+        id: bid(), type: 'divider',
+        color: colorMatch ? colorMatch[0] : '#dddddd',
+        thickness: thicknessMatch ? parseFloat(thicknessMatch[1]) : 1,
+        padding, bgColor
+      });
+      continue;
+    }
+
+    // ── Spacer block: td is empty or just &nbsp; ──
+    const tdText = td.textContent.replace(/\u00a0/g,'').trim();
+    const heightMatch = tdStyle.match(/height\s*:\s*([\d.]+)px/i) ||
+                        tableStyle.match(/height\s*:\s*([\d.]+)px/i);
+    if ((!tdText || tdText === '') && heightMatch) {
+      parsedBlocks.push({
+        id: bid(), type: 'spacer',
+        height: parseFloat(heightMatch[1]),
+        bgColor
+      });
+      continue;
+    }
+
+    // ── Text content blocks (header / heading / text / footer) ──
+    const fontSize = numStyle(td, 'font-size', 15);
+    const fontWeight = style(td, 'font-weight') || '400';
+    const textColor = colorStyle(td, 'color') || '#333333';
+    const align = style(td, 'text-align') || 'left';
+    const lineHeight = numStyle(td, 'line-height', 1.7);
+    const text = innerText(td);
+
+    if (!text) continue;
+
+    const isBold = fontWeight === '700' || fontWeight === 'bold';
+    const isLarge = fontSize >= 20;
+    const isDark = bgColor !== '#ffffff' && bgColor !== '#fff' && bgColor !== null;
+    const isSmall = fontSize <= 13;
+    const isLight = textColor === '#888888' || textColor === '#888' ||
+                    textColor === '#999999' || textColor === '#999' ||
+                    textColor === '#aaaaaa' || textColor === '#aaa';
+
+    // Heuristic classification
+    if (isDark && isBold && isLarge) {
+      // Header block
+      parsedBlocks.push({
+        id: bid(), type: 'header',
+        text, fontSize, align,
+        bgColor,
+        textColor: textColor || '#ffffff',
+        padding
+      });
+    } else if (isBold && isLarge) {
+      // Heading block
+      parsedBlocks.push({
+        id: bid(), type: 'heading',
+        text, fontSize, align, color: textColor, bgColor, padding
+      });
+    } else if ((isSmall || isLight) && align === 'center') {
+      // Footer block
+      parsedBlocks.push({
+        id: bid(), type: 'footer',
+        text, fontSize, align, color: textColor, bgColor, padding
+      });
+    } else {
+      // Regular text block
+      parsedBlocks.push({
+        id: bid(), type: 'text',
+        text, fontSize, color: textColor, bgColor, align,
+        lineHeight: lineHeight > 3 ? 1.7 : lineHeight,
+        padding
+      });
+    }
+  }
+
+  // Try to extract subject from <title> tag
+  const titleEl = doc.querySelector('title');
+  const subject = titleEl && titleEl.textContent.trim() !== 'Email' ? titleEl.textContent.trim() : '';
+
+  return { blocks: parsedBlocks, idCounter: counter, subject };
+}
 
 // ── Init ───────────────────────────────────────────────
 hookAutosave();
