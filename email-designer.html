@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Email Designer</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f0f11;
+    --surface: #18181c;
+    --surface2: #222228;
+    --border: #2e2e38;
+    --accent: #e8a020;
+    --accent2: #f0c060;
+    --text: #e8e8f0;
+    --text-muted: #7a7a8c;
+    --text-dim: #4a4a5a;
+    --danger: #e05050;
+    --success: #50c080;
+    --canvas-bg: #f4f4f0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 20px;
+    height: 52px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .logo {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .logo span { color: var(--text-muted); }
+  .header-spacer { flex: 1; }
+  .btn {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.02em;
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--text-dim); }
+  .btn-primary {
+    background: var(--accent);
+    color: #0f0f11;
+    font-weight: 600;
+  }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-danger {
+    background: transparent;
+    color: var(--danger);
+    border: 1px solid var(--danger);
+  }
+  .btn-danger:hover { background: var(--danger); color: white; }
+
+  /* ── Layout ── */
+  .workspace {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Left Panel: Blocks ── */
+  .panel-left {
+    width: 220px;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    overflow-y: auto;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-section {
+    padding: 14px 14px 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+  }
+  .block-list { padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .block-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-muted);
+    transition: all 0.15s;
+    user-select: none;
+  }
+  .block-item:hover { color: var(--text); border-color: var(--accent); background: #1e1e26; }
+  .block-item .block-icon { font-size: 16px; width: 20px; text-align: center; }
+  .block-item .block-label { font-size: 12px; font-weight: 500; }
+
+  /* ── Canvas ── */
+  .canvas-wrap {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 24px;
+    background: #141418;
+    gap: 0;
+  }
+
+  .email-canvas {
+    width: 600px;
+    background: var(--canvas-bg);
+    min-height: 200px;
+    box-shadow: 0 8px 48px rgba(0,0,0,0.5);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .canvas-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 60px 24px;
+    color: #aaa;
+    text-align: center;
+    font-size: 13px;
+  }
+  .canvas-placeholder .icon { font-size: 32px; opacity: 0.4; }
+  .canvas-placeholder p { opacity: 0.5; max-width: 220px; line-height: 1.5; }
+
+  /* ── Email Blocks (inside canvas) ── */
+  .email-block {
+    position: relative;
+    cursor: pointer;
+    outline: 2px solid transparent;
+    transition: outline 0.1s;
+  }
+  .email-block:hover { outline: 2px solid #e8a02055; }
+  .email-block.selected { outline: 2px solid var(--accent) !important; }
+
+  .block-controls {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: none;
+    gap: 4px;
+    z-index: 10;
+  }
+  .email-block.selected .block-controls,
+  .email-block:hover .block-controls { display: flex; }
+  .block-ctrl-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.1s;
+    background: rgba(15,15,17,0.85);
+    color: #ccc;
+    backdrop-filter: blur(4px);
+  }
+  .block-ctrl-btn:hover { background: var(--danger); color: white; }
+  .block-ctrl-btn.move { cursor: grab; }
+  .block-ctrl-btn.move:hover { background: var(--accent); color: #000; }
+  .block-ctrl-btn.up:hover, .block-ctrl-btn.down:hover { background: #444; color: white; }
+
+  /* ── Right Panel: Properties ── */
+  .panel-right {
+    width: 260px;
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    overflow-y: auto;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .props-empty {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .prop-group { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .prop-group-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+  .prop-row { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  .prop-row:last-child { margin-bottom: 0; }
+  .prop-label { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+  .prop-input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 6px 9px;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .prop-input:focus { border-color: var(--accent); }
+  .prop-textarea {
+    resize: vertical;
+    min-height: 70px;
+    line-height: 1.5;
+  }
+  .prop-row-inline { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .prop-row-inline .prop-label { white-space: nowrap; min-width: 60px; font-size: 11px; color: var(--text-muted); }
+  .prop-row-inline .prop-input { flex: 1; }
+  .color-input-wrap { display: flex; gap: 6px; align-items: center; }
+  .color-swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 0;
+    background: none;
+  }
+  input[type="color"] { opacity: 0; position: absolute; width: 1px; height: 1px; }
+
+  .merge-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 10px 16px 14px;
+  }
+  .merge-tag {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    border-radius: 4px;
+    padding: 3px 7px;
+    cursor: pointer;
+    transition: all 0.1s;
+  }
+  .merge-tag:hover { border-color: var(--accent); background: #1e1e26; }
+
+  /* ── Export Modal ── */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    width: 680px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+  }
+  .modal-title { font-size: 14px; font-weight: 600; flex: 1; }
+  .modal-body { flex: 1; overflow: auto; padding: 16px 20px; }
+  .modal-footer { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; }
+  .code-output {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: #a8e6b8;
+    line-height: 1.6;
+    max-height: 400px;
+    overflow-y: auto;
+  }
+
+  /* ── Subject line ── */
+  .subject-bar {
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .subject-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-dim);
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .subject-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+  }
+  .subject-input::placeholder { color: var(--text-dim); }
+
+  /* ── Save/Load Modal ── */
+  .saved-list { display: flex; flex-direction: column; gap: 8px; }
+  .saved-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    transition: border-color 0.15s;
+  }
+  .saved-item:hover { border-color: var(--accent); }
+  .saved-item-info { flex: 1; min-width: 0; }
+  .saved-item-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .saved-item-meta {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 2px;
+    font-family: 'DM Mono', monospace;
+  }
+  .saved-item-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .btn-sm {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 5px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-sm-load { background: var(--accent); color: #0f0f11; }
+  .btn-sm-load:hover { background: var(--accent2); }
+  .btn-sm-del { background: transparent; color: var(--danger); border: 1px solid var(--border); }
+  .btn-sm-del:hover { background: var(--danger); color: white; border-color: var(--danger); }
+  .save-new-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .save-new-row .prop-input { flex: 1; font-size: 13px; padding: 8px 10px; }
+  .autosave-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .autosave-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: background 0.3s;
+  }
+  .autosave-dot.saved { background: var(--success); }
+  .saved-empty {
+    text-align: center;
+    padding: 32px;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+
+  /* scrollbars */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Mail<span>forge</span></div>
+  <div class="autosave-badge" id="autosaveBadge">
+    <div class="autosave-dot" id="autosaveDot"></div>
+    <span id="autosaveLabel">unsaved</span>
+  </div>
+  <div class="header-spacer"></div>
+  <button class="btn btn-ghost" onclick="clearAll()">Clear</button>
+  <button class="btn btn-ghost" onclick="showSaves()">💾 Saves</button>
+  <button class="btn btn-ghost" onclick="showPreview()">Preview</button>
+  <button class="btn btn-primary" onclick="showExport()">Export HTML</button>
+</header>
+
+<div class="subject-bar">
+  <span class="subject-label">SUBJECT</span>
+  <input class="subject-input" id="subjectInput" type="text" placeholder="Email subject line…">
+</div>
+
+<div class="workspace">
+
+  <!-- Left: Block palette -->
+  <div class="panel-left">
+    <div class="panel-section">Add Block</div>
+    <div class="block-list">
+      <div class="block-item" onclick="addBlock('header')">
+        <span class="block-icon">🏷</span>
+        <span class="block-label">Header / Logo</span>
+      </div>
+      <div class="block-item" onclick="addBlock('heading')">
+        <span class="block-icon">H</span>
+        <span class="block-label">Heading</span>
+      </div>
+      <div class="block-item" onclick="addBlock('text')">
+        <span class="block-icon">¶</span>
+        <span class="block-label">Text / Paragraph</span>
+      </div>
+      <div class="block-item" onclick="addBlock('button')">
+        <span class="block-icon">⬛</span>
+        <span class="block-label">Button</span>
+      </div>
+      <div class="block-item" onclick="addBlock('image')">
+        <span class="block-icon">🖼</span>
+        <span class="block-label">Image</span>
+      </div>
+      <div class="block-item" onclick="addBlock('divider')">
+        <span class="block-icon">—</span>
+        <span class="block-label">Divider</span>
+      </div>
+      <div class="block-item" onclick="addBlock('spacer')">
+        <span class="block-icon">↕</span>
+        <span class="block-label">Spacer</span>
+      </div>
+      <div class="block-item" onclick="addBlock('footer')">
+        <span class="block-icon">©</span>
+        <span class="block-label">Footer</span>
+      </div>
+    </div>
+
+    <div class="panel-section" style="margin-top: auto;">Merge Tags</div>
+    <div class="merge-tags">
+      <span class="merge-tag" onclick="copyMerge('{{FirstName}}')">{{FirstName}}</span>
+      <span class="merge-tag" onclick="copyMerge('{{LastName}}')">{{LastName}}</span>
+      <span class="merge-tag" onclick="copyMerge('{{Email}}')">{{Email}}</span>
+      <span class="merge-tag" onclick="copyMerge('{{Company}}')">{{Company}}</span>
+      <span class="merge-tag" onclick="copyMerge('{{Custom1}}')">{{Custom1}}</span>
+    </div>
+  </div>
+
+  <!-- Center: Canvas -->
+  <div class="canvas-wrap">
+    <div class="email-canvas" id="emailCanvas">
+      <div class="canvas-placeholder" id="canvasPlaceholder">
+        <div class="icon">✉️</div>
+        <p>Click a block on the left to start building your email</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Properties -->
+  <div class="panel-right" id="propsPanel">
+    <div class="props-empty" id="propsEmpty">
+      <div style="font-size:28px;margin-bottom:10px;opacity:0.3">⚙️</div>
+      Select a block to<br>edit its properties
+    </div>
+    <div id="propsContent" style="display:none"></div>
+  </div>
+
+</div>
+
+<!-- Export Modal -->
+<div class="modal-overlay" id="exportModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Export HTML — paste into SerialMailer</span>
+      <button class="btn btn-ghost" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <pre class="code-output" id="exportCode"></pre>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Close</button>
+      <button class="btn btn-primary" onclick="copyHTML()">Copy to Clipboard</button>
+    </div>
+  </div>
+</div>
+
+<!-- Save/Load Modal -->
+<div class="modal-overlay" id="savesModal">
+  <div class="modal" style="width:520px;">
+    <div class="modal-header">
+      <span class="modal-title">Saved Emails</span>
+      <button class="btn btn-ghost" onclick="closeSaves()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="save-new-row">
+        <input class="prop-input" id="saveNameInput" type="text" placeholder="Name this email (e.g. March Newsletter)…" onkeydown="if(event.key==='Enter')saveCurrentAs()">
+        <button class="btn btn-primary" onclick="saveCurrentAs()">Save Current</button>
+      </div>
+      <div class="saved-list" id="savedList"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeSaves()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Preview Modal -->
+<div class="modal-overlay" id="previewModal">
+  <div class="modal" style="width:820px;max-height:92vh;">
+    <div class="modal-header">
+      <span class="modal-title">Preview</span>
+      <div style="display:flex;gap:8px;margin-left:auto;margin-right:12px;">
+        <button class="btn btn-ghost" id="prevTabDesktop" onclick="switchPreviewTab('desktop')" style="font-size:11px;padding:4px 10px;">🖥 Desktop</button>
+        <button class="btn btn-ghost" id="prevTabMobile" onclick="switchPreviewTab('mobile')" style="font-size:11px;padding:4px 10px;">📱 Mobile</button>
+      </div>
+      <button class="btn btn-ghost" onclick="closePreview()">✕</button>
+    </div>
+    <div class="modal-body" style="padding:20px;overflow:auto;display:flex;justify-content:center;align-items:flex-start;background:#1a1a20;min-height:400px;">
+      <!-- Desktop frame -->
+      <div id="prevDesktop" style="width:100%;max-width:660px;">
+        <iframe id="previewFrameDesktop" style="width:100%;min-height:500px;border:none;border-radius:4px;background:#f0f0f0;"></iframe>
+      </div>
+      <!-- Mobile frame -->
+      <div id="prevMobile" style="display:none;">
+        <div style="background:#1c1c1e;border-radius:40px;padding:14px;box-shadow:0 0 0 2px #333,0 20px 60px rgba(0,0,0,0.6);width:375px;">
+          <div style="background:#000;border-radius:28px;overflow:hidden;">
+            <div style="background:#111;height:28px;display:flex;align-items:center;justify-content:center;">
+              <div style="width:80px;height:6px;background:#222;border-radius:4px;"></div>
+            </div>
+            <iframe id="previewFrameMobile" style="width:375px;height:580px;border:none;background:#f0f0f0;display:block;"></iframe>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closePreview()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────
+let blocks = [];
+let selectedId = null;
+let idCounter = 0;
+
+function uid() { return 'b' + (++idCounter); }
+
+// ── Default block data ──────────────────────────────────
+function defaultBlock(type) {
+  const base = { id: uid(), type };
+  const defaults = {
+    header: { bgColor: '#1a1a2e', textColor: '#ffffff', text: 'Your Company Name', fontSize: 24, align: 'center', padding: 32 },
+    heading: { text: 'Your Headline Here', fontSize: 26, color: '#1a1a2e', align: 'left', bgColor: '#ffffff', padding: 24 },
+    text: { text: 'Hi {{FirstName}},\n\nWrite your message here. You can use merge tags like {{FirstName}} and they will be replaced by SerialMailer when sending.', fontSize: 15, color: '#333333', bgColor: '#ffffff', align: 'left', padding: 24, lineHeight: 1.7 },
+    button: { text: 'Click Here', url: 'https://', bgColor: '#e8a020', textColor: '#ffffff', fontSize: 15, align: 'center', padding: 32, btnPadH: 28, btnPadV: 14, borderRadius: 6 },
+    image: { src: '', alt: 'Image', align: 'center', width: 100, padding: 16, bgColor: '#ffffff' },
+    divider: { color: '#dddddd', thickness: 1, padding: 16, bgColor: '#ffffff' },
+    spacer: { height: 24, bgColor: '#ffffff' },
+    footer: { text: '© 2025 Your Company · Unsubscribe', fontSize: 12, color: '#888888', bgColor: '#f0f0f0', align: 'center', padding: 24 },
+  };
+  return { ...base, ...defaults[type] };
+}
+
+// ── Rendering canvas blocks ────────────────────────────
+function renderBlock(b) {
+  switch(b.type) {
+    case 'header':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};"><tr><td style="padding:${b.padding}px 32px;text-align:${b.align};font-family:Arial,sans-serif;font-size:${b.fontSize}px;font-weight:700;color:${b.textColor};">${nl2br(b.text)}</td></tr></table>`;
+    case 'heading':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};"><tr><td style="padding:${b.padding}px 32px;text-align:${b.align};font-family:Arial,sans-serif;font-size:${b.fontSize}px;font-weight:700;color:${b.color};line-height:1.3;">${nl2br(b.text)}</td></tr></table>`;
+    case 'text':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};"><tr><td style="padding:${b.padding}px 32px;font-family:Arial,sans-serif;font-size:${b.fontSize}px;color:${b.color};text-align:${b.align};line-height:${b.lineHeight};">${nl2br(b.text)}</td></tr></table>`;
+    case 'button': {
+      const align = b.align === 'left' ? 'left' : b.align === 'right' ? 'right' : 'center';
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;"><tr><td style="padding:${b.padding}px 32px;text-align:${align};"><table cellpadding="0" cellspacing="0" style="display:inline-table;"><tr><td style="background:${b.bgColor};border-radius:${b.borderRadius}px;"><a href="${b.url}" style="display:block;padding:${b.btnPadV}px ${b.btnPadH}px;font-family:Arial,sans-serif;font-size:${b.fontSize}px;font-weight:700;color:${b.textColor};text-decoration:none;">${b.text}</a></td></tr></table></td></tr></table>`;
+    }
+    case 'image':
+      if (!b.src) return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};"><tr><td style="padding:${b.padding}px 32px;text-align:${b.align};"><div style="background:#e0e0e0;height:120px;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;font-size:13px;color:#999;">Image URL not set</div></td></tr></table>`;
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};"><tr><td style="padding:${b.padding}px 32px;text-align:${b.align};"><img src="${b.src}" alt="${b.alt}" width="${Math.round(536 * b.width/100)}" style="display:inline-block;max-width:100%;border:0;"></td></tr></table>`;
+    case 'divider':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};"><tr><td style="padding:${b.padding}px 32px;"><div style="border-top:${b.thickness}px solid ${b.color};"></div></td></tr></table>`;
+    case 'spacer':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};"><tr><td style="height:${b.height}px;font-size:${b.height}px;line-height:${b.height}px;">&nbsp;</td></tr></table>`;
+    case 'footer':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};"><tr><td style="padding:${b.padding}px 32px;text-align:${b.align};font-family:Arial,sans-serif;font-size:${b.fontSize}px;color:${b.color};">${nl2br(b.text)}</td></tr></table>`;
+  }
+}
+
+function nl2br(str) {
+  return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+// ── Canvas render ───────────────────────────────────────
+function renderCanvas() {
+  const canvas = document.getElementById('emailCanvas');
+  const placeholder = document.getElementById('canvasPlaceholder');
+
+  if (blocks.length === 0) {
+    canvas.innerHTML = '';
+    canvas.appendChild(placeholder);
+    return;
+  }
+
+  canvas.innerHTML = blocks.map((b, i) => {
+    const sel = b.id === selectedId ? 'selected' : '';
+    return `<div class="email-block ${sel}" id="eb-${b.id}" onclick="selectBlock('${b.id}',event)">
+      <div class="block-controls">
+        ${i > 0 ? `<button class="block-ctrl-btn up" title="Move up" onclick="moveBlock('${b.id}',-1,event)">↑</button>` : ''}
+        ${i < blocks.length-1 ? `<button class="block-ctrl-btn down" title="Move down" onclick="moveBlock('${b.id}',1,event)">↓</button>` : ''}
+        <button class="block-ctrl-btn" title="Delete" onclick="deleteBlock('${b.id}',event)">✕</button>
+      </div>
+      ${renderBlock(b)}
+    </div>`;
+  }).join('');
+}
+
+// ── Block management ────────────────────────────────────
+function addBlock(type) {
+  const b = defaultBlock(type);
+  blocks.push(b);
+  selectBlock(b.id);
+  renderCanvas();
+  scheduleAutosave();
+  setTimeout(() => {
+    document.getElementById('eb-' + b.id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, 50);
+}
+
+function selectBlock(id, evt) {
+  if (evt) evt.stopPropagation();
+  selectedId = id;
+  renderCanvas();
+  renderProps();
+}
+
+function deleteBlock(id, evt) {
+  if (evt) evt.stopPropagation();
+  blocks = blocks.filter(b => b.id !== id);
+  if (selectedId === id) { selectedId = null; renderProps(); }
+  renderCanvas();
+  scheduleAutosave();
+}
+
+function moveBlock(id, dir, evt) {
+  if (evt) evt.stopPropagation();
+  const i = blocks.findIndex(b => b.id === id);
+  const ni = i + dir;
+  if (ni < 0 || ni >= blocks.length) return;
+  [blocks[i], blocks[ni]] = [blocks[ni], blocks[i]];
+  renderCanvas();
+  scheduleAutosave();
+}
+
+function clearAll() {
+  if (blocks.length === 0) return;
+  if (!confirm('Clear all blocks?')) return;
+  blocks = []; selectedId = null;
+  renderCanvas(); renderProps();
+  scheduleAutosave();
+}
+
+// ── Properties panel ────────────────────────────────────
+function renderProps() {
+  const empty = document.getElementById('propsEmpty');
+  const content = document.getElementById('propsContent');
+  const b = blocks.find(x => x.id === selectedId);
+  if (!b) {
+    empty.style.display = ''; content.style.display = 'none'; return;
+  }
+  empty.style.display = 'none'; content.style.display = 'block';
+
+  const props = getPropDefs(b);
+  content.innerHTML = props.map(group => `
+    <div class="prop-group">
+      <div class="prop-group-label">${group.label}</div>
+      ${group.fields.map(f => renderField(b, f)).join('')}
+    </div>
+  `).join('');
+}
+
+function getPropDefs(b) {
+  const groups = [];
+  if (b.type === 'header') {
+    groups.push({ label: 'Content', fields: [
+      { key: 'text', label: 'Text', type: 'textarea' },
+      { key: 'fontSize', label: 'Font Size', type: 'number', min: 8, max: 72 },
+      { key: 'align', label: 'Align', type: 'select', options: ['left','center','right'] },
+    ]});
+    groups.push({ label: 'Style', fields: [
+      { key: 'bgColor', label: 'Background', type: 'color' },
+      { key: 'textColor', label: 'Text Color', type: 'color' },
+      { key: 'padding', label: 'Padding', type: 'number', min: 0, max: 80 },
+    ]});
+  } else if (b.type === 'heading') {
+    groups.push({ label: 'Content', fields: [
+      { key: 'text', label: 'Text', type: 'textarea' },
+      { key: 'fontSize', label: 'Font Size', type: 'number', min: 12, max: 72 },
+      { key: 'align', label: 'Align', type: 'select', options: ['left','center','right'] },
+    ]});
+    groups.push({ label: 'Style', fields: [
+      { key: 'color', label: 'Text Color', type: 'color' },
+      { key: 'bgColor', label: 'Background', type: 'color' },
+      { key: 'padding', label: 'Padding', type: 'number', min: 0, max: 80 },
+    ]});
+  } else if (b.type === 'text') {
+    groups.push({ label: 'Content', fields: [
+      { key: 'text', label: 'Text', type: 'textarea' },
+      { key: 'align', label: 'Align', type: 'select', options: ['left','center','right'] },
+    ]});
+    groups.push({ label: 'Style', fields: [
+      { key: 'fontSize', label: 'Font Size', type: 'number', min: 8, max: 36 },
+      { key: 'lineHeight', label: 'Line Height', type: 'number', min: 1, max: 3, step: 0.1 },
+      { key: 'color', label: 'Text Color', type: 'color' },
+      { key: 'bgColor', label: 'Background', type: 'color' },
+      { key: 'padding', label: 'Padding', type: 'number', min: 0, max: 80 },
+    ]});
+  } else if (b.type === 'button') {
+    groups.push({ label: 'Content', fields: [
+      { key: 'text', label: 'Button Text', type: 'text' },
+      { key: 'url', label: 'URL', type: 'text' },
+      { key: 'align', label: 'Align', type: 'select', options: ['left','center','right'] },
+    ]});
+    groups.push({ label: 'Style', fields: [
+      { key: 'bgColor', label: 'Button Color', type: 'color' },
+      { key: 'textColor', label: 'Text Color', type: 'color' },
+      { key: 'fontSize', label: 'Font Size', type: 'number', min: 10, max: 28 },
+      { key: 'btnPadH', label: 'Horiz Padding', type: 'number', min: 8, max: 60 },
+      { key: 'btnPadV', label: 'Vert Padding', type: 'number', min: 4, max: 40 },
+      { key: 'borderRadius', label: 'Corner Radius', type: 'number', min: 0, max: 50 },
+      { key: 'padding', label: 'Block Padding', type: 'number', min: 0, max: 80 },
+    ]});
+  } else if (b.type === 'image') {
+    groups.push({ label: 'Content', fields: [
+      { key: 'src', label: 'Image URL', type: 'text' },
+      { key: 'alt', label: 'Alt Text', type: 'text' },
+      { key: 'align', label: 'Align', type: 'select', options: ['left','center','right'] },
+      { key: 'width', label: 'Width %', type: 'number', min: 10, max: 100 },
+    ]});
+    groups.push({ label: 'Style', fields: [
+      { key: 'bgColor', label: 'Background', type: 'color' },
+      { key: 'padding', label: 'Padding', type: 'number', min: 0, max: 80 },
+    ]});
+  } else if (b.type === 'divider') {
+    groups.push({ label: 'Style', fields: [
+      { key: 'color', label: 'Line Color', type: 'color' },
+      { key: 'thickness', label: 'Thickness px', type: 'number', min: 1, max: 8 },
+      { key: 'bgColor', label: 'Background', type: 'color' },
+      { key: 'padding', label: 'Padding', type: 'number', min: 0, max: 80 },
+    ]});
+  } else if (b.type === 'spacer') {
+    groups.push({ label: 'Style', fields: [
+      { key: 'height', label: 'Height px', type: 'number', min: 4, max: 200 },
+      { key: 'bgColor', label: 'Background', type: 'color' },
+    ]});
+  } else if (b.type === 'footer') {
+    groups.push({ label: 'Content', fields: [
+      { key: 'text', label: 'Text', type: 'textarea' },
+      { key: 'align', label: 'Align', type: 'select', options: ['left','center','right'] },
+    ]});
+    groups.push({ label: 'Style', fields: [
+      { key: 'fontSize', label: 'Font Size', type: 'number', min: 8, max: 20 },
+      { key: 'color', label: 'Text Color', type: 'color' },
+      { key: 'bgColor', label: 'Background', type: 'color' },
+      { key: 'padding', label: 'Padding', type: 'number', min: 0, max: 80 },
+    ]});
+  }
+  return groups;
+}
+
+function renderField(b, f) {
+  const val = b[f.key];
+  if (f.type === 'color') {
+    return `<div class="prop-row">
+      <div class="prop-label">${f.label}</div>
+      <div class="color-input-wrap">
+        <div class="color-swatch" style="background:${val}" onclick="document.getElementById('ci-${b.id}-${f.key}').click()"></div>
+        <input type="color" id="ci-${b.id}-${f.key}" value="${val}" oninput="updateProp('${b.id}','${f.key}',this.value)">
+        <input class="prop-input" type="text" value="${val}" oninput="updateProp('${b.id}','${f.key}',this.value);document.querySelector('.color-swatch[onclick*=${JSON.stringify('ci-'+b.id+'-'+f.key)}]').style.background=this.value" style="flex:1;">
+      </div>
+    </div>`;
+  }
+  if (f.type === 'textarea') {
+    return `<div class="prop-row">
+      <div class="prop-label">${f.label}</div>
+      <textarea class="prop-input prop-textarea" oninput="updateProp('${b.id}','${f.key}',this.value)">${val || ''}</textarea>
+    </div>`;
+  }
+  if (f.type === 'select') {
+    return `<div class="prop-row">
+      <div class="prop-label">${f.label}</div>
+      <select class="prop-input" onchange="updateProp('${b.id}','${f.key}',this.value)">
+        ${f.options.map(o => `<option value="${o}"${val===o?' selected':''}>${o}</option>`).join('')}
+      </select>
+    </div>`;
+  }
+  if (f.type === 'number') {
+    return `<div class="prop-row">
+      <div class="prop-label">${f.label}</div>
+      <input class="prop-input" type="number" value="${val}" min="${f.min||0}" max="${f.max||999}" step="${f.step||1}" oninput="updateProp('${b.id}','${f.key}',parseFloat(this.value))">
+    </div>`;
+  }
+  return `<div class="prop-row">
+    <div class="prop-label">${f.label}</div>
+    <input class="prop-input" type="text" value="${val||''}" oninput="updateProp('${b.id}','${f.key}',this.value)">
+  </div>`;
+}
+
+function updateProp(id, key, value) {
+  const b = blocks.find(x => x.id === id);
+  if (!b) return;
+  b[key] = value;
+  // Re-render just this block's HTML in canvas
+  const el = document.getElementById('eb-' + id);
+  if (el) {
+    const html = renderBlock(b);
+    // Replace inner content but keep the wrapper
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    // remove existing rendered content (not controls)
+    const ctrl = el.querySelector('.block-controls');
+    el.innerHTML = '';
+    if (ctrl) el.appendChild(ctrl);
+    el.insertAdjacentHTML('beforeend', html);
+  }
+  scheduleAutosave();
+}
+
+// ── Merge tag copy ──────────────────────────────────────
+function copyMerge(tag) {
+  navigator.clipboard.writeText(tag).catch(()=>{});
+  // brief visual feedback
+  event.target.style.background = '#2a2a1a';
+  setTimeout(() => event.target.style.background = '', 600);
+}
+
+// ── Export ─────────────────────────────────────────────
+function generateHTML() {
+  const body = blocks.map(b => renderBlockExport(b)).join('\n');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<title>Email</title>
+<style>
+  /* ── Reset ── */
+  body, table, td, p, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+  table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; border-collapse: collapse; }
+  img { -ms-interpolation-mode: bicubic; border: 0; outline: none; text-decoration: none; display: block; }
+  a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+
+  /* ── Responsive ── */
+  @media only screen and (max-width: 620px) {
+    .email-outer { padding: 0 !important; }
+    .email-wrapper { width: 100% !important; max-width: 100% !important; }
+    .block-cell {
+      padding-left: 20px !important;
+      padding-right: 20px !important;
+    }
+    .block-cell-sm {
+      padding-left: 12px !important;
+      padding-right: 12px !important;
+    }
+    .text-lg  { font-size: 22px !important; line-height: 1.25 !important; }
+    .text-md  { font-size: 18px !important; }
+    .text-sm  { font-size: 14px !important; }
+    .img-fluid { width: 100% !important; height: auto !important; max-width: 100% !important; }
+    .btn-mobile { display: block !important; width: auto !important; text-align: center !important; }
+    .spacer-mobile { height: 16px !important; font-size: 16px !important; line-height: 16px !important; }
+    .hide-mobile { display: none !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#f0f0f0;">
+<table width="100%" cellpadding="0" cellspacing="0" class="email-outer" style="background:#f0f0f0;">
+  <tr>
+    <td align="center" valign="top" style="padding:24px 0;">
+      <table width="600" cellpadding="0" cellspacing="0" class="email-wrapper" style="background:#ffffff;max-width:600px;width:600px;">
+        <tr>
+          <td>
+${body}
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>`;
+}
+
+// Export-specific block renderer (adds responsive classes, mobile-safe markup)
+function renderBlockExport(b) {
+  const mobileFontClass = (px) => px >= 22 ? 'text-lg' : px >= 16 ? 'text-md' : 'text-sm';
+  const pad = (p) => `padding-top:${p}px;padding-bottom:${p}px;`;
+
+  switch(b.type) {
+    case 'header':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};">
+  <tr><td class="block-cell ${mobileFontClass(b.fontSize)}" style="${pad(b.padding)}padding-left:32px;padding-right:32px;text-align:${b.align};font-family:Arial,Helvetica,sans-serif;font-size:${b.fontSize}px;font-weight:700;color:${b.textColor};line-height:1.2;">${nl2br(b.text)}</td></tr>
+</table>`;
+
+    case 'heading':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};">
+  <tr><td class="block-cell ${mobileFontClass(b.fontSize)}" style="${pad(b.padding)}padding-left:32px;padding-right:32px;text-align:${b.align};font-family:Arial,Helvetica,sans-serif;font-size:${b.fontSize}px;font-weight:700;color:${b.color};line-height:1.25;">${nl2br(b.text)}</td></tr>
+</table>`;
+
+    case 'text':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};">
+  <tr><td class="block-cell text-sm" style="${pad(b.padding)}padding-left:32px;padding-right:32px;font-family:Arial,Helvetica,sans-serif;font-size:${b.fontSize}px;color:${b.color};text-align:${b.align};line-height:${b.lineHeight};">${nl2br(b.text)}</td></tr>
+</table>`;
+
+    case 'button': {
+      const align = b.align === 'left' ? 'left' : b.align === 'right' ? 'right' : 'center';
+      // VML fallback for Outlook + mobile-safe approach
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;">
+  <tr><td class="block-cell" style="${pad(b.padding)}padding-left:32px;padding-right:32px;text-align:${align};">
+    <table cellpadding="0" cellspacing="0" style="display:inline-table;">
+      <tr><td class="btn-mobile" style="background:${b.bgColor};border-radius:${b.borderRadius}px;mso-padding-alt:${b.btnPadV}px ${b.btnPadH}px;">
+        <!--[if mso]><i style="letter-spacing:${b.btnPadH}px;mso-font-width:-100%;mso-text-raise:${Math.round(b.btnPadV*0.7)}pt" hidden>&nbsp;</i><![endif]-->
+        <a href="${b.url}" target="_blank" style="display:inline-block;padding:${b.btnPadV}px ${b.btnPadH}px;font-family:Arial,Helvetica,sans-serif;font-size:${b.fontSize}px;font-weight:700;color:${b.textColor};text-decoration:none;border-radius:${b.borderRadius}px;-webkit-text-size-adjust:none;">${b.text}</a>
+        <!--[if mso]><i style="letter-spacing:${b.btnPadH}px;mso-font-width:-100%" hidden>&nbsp;</i><![endif]-->
+      </td></tr>
+    </table>
+  </td></tr>
+</table>`;
+    }
+
+    case 'image':
+      if (!b.src) return '';
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};">
+  <tr><td class="block-cell" style="${pad(b.padding)}padding-left:32px;padding-right:32px;text-align:${b.align};">
+    <img src="${b.src}" alt="${b.alt}" width="${Math.round(536 * b.width/100)}" class="img-fluid" style="display:inline-block;max-width:100%;height:auto;border:0;outline:none;">
+  </td></tr>
+</table>`;
+
+    case 'divider':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};">
+  <tr><td class="block-cell" style="${pad(b.padding)}padding-left:32px;padding-right:32px;">
+    <table width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:${b.thickness}px solid ${b.color};font-size:0;line-height:0;">&nbsp;</td></tr></table>
+  </td></tr>
+</table>`;
+
+    case 'spacer':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};">
+  <tr><td class="spacer-mobile" style="height:${b.height}px;font-size:${b.height}px;line-height:${b.height}px;">&nbsp;</td></tr>
+</table>`;
+
+    case 'footer':
+      return `<table width="100%" cellpadding="0" cellspacing="0" style="background:${b.bgColor};">
+  <tr><td class="block-cell-sm text-sm" style="${pad(b.padding)}padding-left:32px;padding-right:32px;text-align:${b.align};font-family:Arial,Helvetica,sans-serif;font-size:${b.fontSize}px;color:${b.color};line-height:1.6;">${nl2br(b.text)}</td></tr>
+</table>`;
+  }
+  return '';
+}
+
+// ── Save / Load ────────────────────────────────────────
+const STORAGE_KEY = 'mailforge_saves';
+const AUTOSAVE_KEY = 'mailforge_autosave';
+let autosaveTimer = null;
+
+function getSaves() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
+}
+
+function putSaves(saves) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(saves));
+}
+
+function stateSnapshot() {
+  return {
+    blocks: JSON.parse(JSON.stringify(blocks)),
+    subject: document.getElementById('subjectInput').value,
+    idCounter,
+  };
+}
+
+function applySnapshot(snap) {
+  blocks = snap.blocks || [];
+  idCounter = snap.idCounter || blocks.length;
+  document.getElementById('subjectInput').value = snap.subject || '';
+  selectedId = null;
+  renderCanvas();
+  renderProps();
+}
+
+// Autosave — fires 1.5s after last change
+function scheduleAutosave() {
+  clearTimeout(autosaveTimer);
+  setAutosaveStatus('saving');
+  autosaveTimer = setTimeout(() => {
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(stateSnapshot()));
+    setAutosaveStatus('saved');
+  }, 1500);
+}
+
+function setAutosaveStatus(state) {
+  const dot = document.getElementById('autosaveDot');
+  const label = document.getElementById('autosaveLabel');
+  if (state === 'saving') {
+    dot.className = 'autosave-dot';
+    label.textContent = 'saving…';
+  } else {
+    dot.className = 'autosave-dot saved';
+    label.textContent = 'auto-saved';
+  }
+}
+
+function saveCurrentAs() {
+  const name = document.getElementById('saveNameInput').value.trim();
+  if (!name) { document.getElementById('saveNameInput').focus(); return; }
+  if (blocks.length === 0) { alert('Nothing to save — add some blocks first.'); return; }
+  const saves = getSaves();
+  const existing = saves.findIndex(s => s.name === name);
+  const entry = { name, savedAt: Date.now(), snap: stateSnapshot() };
+  if (existing >= 0) {
+    if (!confirm(`Overwrite "${name}"?`)) return;
+    saves[existing] = entry;
+  } else {
+    saves.unshift(entry);
+  }
+  putSaves(saves);
+  document.getElementById('saveNameInput').value = '';
+  renderSavesList();
+}
+
+function loadSave(name) {
+  const saves = getSaves();
+  const entry = saves.find(s => s.name === name);
+  if (!entry) return;
+  if (blocks.length > 0 && !confirm(`Load "${name}"? Unsaved changes will be lost.`)) return;
+  applySnapshot(entry.snap);
+  closeSaves();
+  setAutosaveStatus('saved');
+}
+
+function deleteSave(name) {
+  if (!confirm(`Delete "${name}"?`)) return;
+  const saves = getSaves().filter(s => s.name !== name);
+  putSaves(saves);
+  renderSavesList();
+}
+
+function renderSavesList() {
+  const saves = getSaves();
+  const list = document.getElementById('savedList');
+  if (saves.length === 0) {
+    list.innerHTML = '<div class="saved-empty">No saved emails yet.<br>Build something and save it above.</div>';
+    return;
+  }
+  list.innerHTML = saves.map(s => {
+    const d = new Date(s.savedAt);
+    const when = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) +
+                 ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const blockCount = (s.snap.blocks || []).length;
+    const subj = s.snap.subject ? `· "${s.snap.subject}"` : '';
+    return `<div class="saved-item">
+      <div class="saved-item-info">
+        <div class="saved-item-name">${s.name}</div>
+        <div class="saved-item-meta">${when} · ${blockCount} block${blockCount!==1?'s':''} ${subj}</div>
+      </div>
+      <div class="saved-item-actions">
+        <button class="btn-sm btn-sm-load" onclick="loadSave(${JSON.stringify(s.name)})">Load</button>
+        <button class="btn-sm btn-sm-del" onclick="deleteSave(${JSON.stringify(s.name)})">Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function showSaves() {
+  renderSavesList();
+  document.getElementById('savesModal').classList.add('open');
+  setTimeout(() => document.getElementById('saveNameInput').focus(), 50);
+}
+
+function closeSaves() {
+  document.getElementById('savesModal').classList.remove('open');
+}
+
+// Restore autosave on load
+function restoreAutosave() {
+  try {
+    const raw = localStorage.getItem(AUTOSAVE_KEY);
+    if (!raw) return;
+    const snap = JSON.parse(raw);
+    if (snap.blocks && snap.blocks.length > 0) {
+      applySnapshot(snap);
+      setAutosaveStatus('saved');
+    }
+  } catch {}
+}
+
+// ── Patch change triggers into existing functions ────────
+const _origAddBlock = addBlock;
+
+// Hook autosave into all state mutations
+function hookAutosave() {
+  // Subject line changes
+  document.getElementById('subjectInput').addEventListener('input', scheduleAutosave);
+}
+
+// ── Save / Load ────────────────────────────────────────
+
+function showExport() {
+  if (blocks.length === 0) { alert('Add some blocks first!'); return; }
+  document.getElementById('exportCode').textContent = generateHTML();
+  document.getElementById('exportModal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('exportModal').classList.remove('open');
+}
+
+function copyHTML() {
+  const code = document.getElementById('exportCode').textContent;
+  navigator.clipboard.writeText(code).then(() => {
+    const btn = event.target;
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copied!';
+    btn.style.background = '#50c080';
+    setTimeout(() => { btn.textContent = orig; btn.style.background = ''; }, 2000);
+  });
+}
+
+function showPreview() {
+  if (blocks.length === 0) { alert('Add some blocks first!'); return; }
+  const html = generateHTML();
+  document.getElementById('previewFrameDesktop').srcdoc = html;
+  document.getElementById('previewFrameMobile').srcdoc = html;
+  switchPreviewTab('desktop');
+  document.getElementById('previewModal').classList.add('open');
+}
+
+function switchPreviewTab(tab) {
+  const isDesktop = tab === 'desktop';
+  document.getElementById('prevDesktop').style.display = isDesktop ? 'block' : 'none';
+  document.getElementById('prevMobile').style.display = isDesktop ? 'none' : 'block';
+  document.getElementById('prevTabDesktop').style.color = isDesktop ? 'var(--accent)' : '';
+  document.getElementById('prevTabDesktop').style.borderColor = isDesktop ? 'var(--accent)' : '';
+  document.getElementById('prevTabMobile').style.color = !isDesktop ? 'var(--accent)' : '';
+  document.getElementById('prevTabMobile').style.borderColor = !isDesktop ? 'var(--accent)' : '';
+}
+
+function closePreview() {
+  document.getElementById('previewModal').classList.remove('open');
+}
+
+// click outside canvas deselects
+document.getElementById('emailCanvas').addEventListener('click', function(e) {
+  if (e.target === this) { selectedId = null; renderCanvas(); renderProps(); }
+});
+
+// ── Init ───────────────────────────────────────────────
+hookAutosave();
+restoreAutosave();
+</script>
+</body>
+</html>
