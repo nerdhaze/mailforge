@@ -1384,7 +1384,7 @@ function showImportResult(type, msg) {
 }
 
 // ── HTML Parser ────────────────────────────────────────
-// Handles both Mailforge-exported HTML and typical SerialMailer custom HTML
+// Handles both Mailforge-exported HTML and SerialMailer rich-content emails
 
 function parseEmailHTML(htmlStr) {
   const parser = new DOMParser();
@@ -1393,202 +1393,292 @@ function parseEmailHTML(htmlStr) {
   let counter = 0;
   function bid() { return 'b' + (++counter); }
 
-  // Helper: extract inline style value
-  function style(el, prop) {
+  // ── Helpers ──
+  function iStyle(el, prop) {
     if (!el) return null;
     const s = el.getAttribute('style') || '';
-    const m = s.match(new RegExp(prop.replace('-','\\-') + '\\s*:\\s*([^;]+)', 'i'));
+    const m = s.match(new RegExp(prop.replace(/[-]/g,'\\-') + '\\s*:\\s*([^;]+)', 'i'));
     return m ? m[1].trim() : null;
   }
-
-  function colorStyle(el, prop) {
-    const v = style(el, prop);
+  // Also check computed/inherited styles via stylesheet for tag-level rules (h2, p, etc.)
+  function cssRule(doc, selector, prop) {
+    try {
+      for (const sheet of doc.styleSheets) {
+        for (const rule of sheet.cssRules) {
+          if (rule.selectorText && rule.selectorText.trim() === selector) {
+            const v = rule.style.getPropertyValue(prop);
+            if (v) return v.trim();
+          }
+        }
+      }
+    } catch(e) {}
+    return null;
+  }
+  function toHex(v) {
     if (!v) return null;
-    // normalise rgb() → hex
-    const rgb = v.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+    v = v.trim();
+    const rgb = v.match(/rgb\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i);
     if (rgb) return '#' + [rgb[1],rgb[2],rgb[3]].map(n => parseInt(n).toString(16).padStart(2,'0')).join('');
-    return v.startsWith('#') ? v : null;
+    if (/^#[0-9a-fA-F]{3,6}$/.test(v)) return v;
+    // named colours
+    const named = {'black':'#000000','white':'#ffffff','red':'#ff0000','gray':'#808080','grey':'#808080'};
+    return named[v.toLowerCase()] || null;
   }
-
-  function numStyle(el, prop, fallback) {
-    const v = style(el, prop);
-    if (!v) return fallback;
-    return parseFloat(v) || fallback;
-  }
-
-  function innerText(el) {
+  function color(el, prop) { return toHex(iStyle(el, prop)); }
+  function num(el, prop, fb) { const v = iStyle(el, prop); return v ? (parseFloat(v)||fb) : fb; }
+  function elText(el) {
     if (!el) return '';
-    // Convert <br> to \n before getting text
-    el.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
-    return el.textContent.trim();
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+    return clone.textContent.trim();
   }
 
-  // Strategy 1: Mailforge-exported HTML (has block-cell class or recognisable structure)
-  // Walk all top-level <table> elements inside the email wrapper
-  const allTables = Array.from(doc.querySelectorAll('table table > tr > td > table, body > table table > tr > td > table'));
-
-  // Deduplicate — find the innermost content tables
-  // The email is: body > outer table > tr > td > content table > tr > td > [block tables]
-  // We want the block-level tables, not the wrappers
-
-  // Find the main content cell — look for the 600px wide table
-  let contentTd = null;
-  doc.querySelectorAll('table').forEach(t => {
-    const w = t.getAttribute('width');
-    if (w === '600' || style(t, 'max-width') === '600px') {
-      const td = t.querySelector('td');
-      if (td) contentTd = td;
-    }
-  });
-
-  // If we found the content wrapper, get its direct child tables
-  const blockTables = contentTd
-    ? Array.from(contentTd.children).filter(el => el.tagName === 'TABLE')
-    : Array.from(doc.querySelectorAll('body table')).filter(t => {
-        // fallback: any table not inside another table
-        return !t.parentElement.closest('table');
-      });
-
-  // If still nothing, grab all tables that look like blocks
-  const targets = blockTables.length > 0 ? blockTables : Array.from(doc.querySelectorAll('table'));
-
-  for (const table of targets) {
-    const td = table.querySelector('td');
-    if (!td) continue;
-
-    const tdStyle = td.getAttribute('style') || '';
-    const tableStyle = table.getAttribute('style') || '';
-    const bgColor = colorStyle(table, 'background') || colorStyle(td, 'background') ||
-                    colorStyle(table, 'background-color') || colorStyle(td, 'background-color') || '#ffffff';
-
-    // Detect padding from td style
-    const padMatch = tdStyle.match(/padding(?:-top)?[\s]*:[\s]*([\d.]+)px/i);
-    const padding = padMatch ? parseFloat(padMatch[1]) : 24;
-
-    // ── Button block: td contains a nested table with an <a> ──
-    const btnTable = td.querySelector('table td a');
-    if (btnTable) {
-      const a = btnTable;
-      const btnTd = a.closest('td');
-      const btnBg = colorStyle(btnTd, 'background') || colorStyle(btnTd, 'background-color') || '#e8a020';
-      const btnColor = colorStyle(a, 'color') || '#ffffff';
-      const btnFontSize = numStyle(a, 'font-size', 15);
-      const btnRadius = numStyle(btnTd, 'border-radius', 6);
-      const padH = numStyle(a, 'padding-left', 28) || numStyle(a, 'padding-right', 28) || 28;
-      const padV = numStyle(a, 'padding-top', 14) || numStyle(a, 'padding-bottom', 14) || 14;
-      const align = style(td, 'text-align') || 'center';
-      parsedBlocks.push({
-        id: bid(), type: 'button',
-        text: a.textContent.trim() || 'Click Here',
-        url: a.getAttribute('href') || 'https://',
-        bgColor: btnBg, textColor: btnColor,
-        fontSize: btnFontSize, align, padding,
-        btnPadH: padH, btnPadV: padV, borderRadius: btnRadius
-      });
-      continue;
-    }
-
-    // ── Image block ──
-    const img = td.querySelector('img');
-    if (img && !td.querySelector('a')) {
-      const src = img.getAttribute('src') || '';
-      const alt = img.getAttribute('alt') || '';
-      const imgW = parseInt(img.getAttribute('width')) || 536;
-      const widthPct = Math.round((imgW / 536) * 100);
-      const align = style(td, 'text-align') || 'center';
-      parsedBlocks.push({
-        id: bid(), type: 'image',
-        src, alt, align,
-        width: Math.min(100, Math.max(10, widthPct)),
-        padding, bgColor
-      });
-      continue;
-    }
-
-    // ── Divider block: td contains a div/td with border-top ──
-    const dividerEl = td.querySelector('[style*="border-top"]');
-    if (dividerEl) {
-      const bt = style(dividerEl, 'border-top') || '1px solid #dddddd';
-      const thicknessMatch = bt.match(/([\d.]+)px/);
-      const colorMatch = bt.match(/#[0-9a-fA-F]{3,6}/);
-      parsedBlocks.push({
-        id: bid(), type: 'divider',
-        color: colorMatch ? colorMatch[0] : '#dddddd',
-        thickness: thicknessMatch ? parseFloat(thicknessMatch[1]) : 1,
-        padding, bgColor
-      });
-      continue;
-    }
-
-    // ── Spacer block: td is empty or just &nbsp; ──
-    const tdText = td.textContent.replace(/\u00a0/g,'').trim();
-    const heightMatch = tdStyle.match(/height\s*:\s*([\d.]+)px/i) ||
-                        tableStyle.match(/height\s*:\s*([\d.]+)px/i);
-    if ((!tdText || tdText === '') && heightMatch) {
-      parsedBlocks.push({
-        id: bid(), type: 'spacer',
-        height: parseFloat(heightMatch[1]),
-        bgColor
-      });
-      continue;
-    }
-
-    // ── Text content blocks (header / heading / text / footer) ──
-    const fontSize = numStyle(td, 'font-size', 15);
-    const fontWeight = style(td, 'font-weight') || '400';
-    const textColor = colorStyle(td, 'color') || '#333333';
-    const align = style(td, 'text-align') || 'left';
-    const lineHeight = numStyle(td, 'line-height', 1.7);
-    const text = innerText(td);
-
-    if (!text) continue;
-
-    const isBold = fontWeight === '700' || fontWeight === 'bold';
-    const isLarge = fontSize >= 20;
-    const isDark = bgColor !== '#ffffff' && bgColor !== '#fff' && bgColor !== null;
-    const isSmall = fontSize <= 13;
-    const isLight = textColor === '#888888' || textColor === '#888' ||
-                    textColor === '#999999' || textColor === '#999' ||
-                    textColor === '#aaaaaa' || textColor === '#aaa';
-
-    // Heuristic classification
-    if (isDark && isBold && isLarge) {
-      // Header block
-      parsedBlocks.push({
-        id: bid(), type: 'header',
-        text, fontSize, align,
-        bgColor,
-        textColor: textColor || '#ffffff',
-        padding
-      });
-    } else if (isBold && isLarge) {
-      // Heading block
-      parsedBlocks.push({
-        id: bid(), type: 'heading',
-        text, fontSize, align, color: textColor, bgColor, padding
-      });
-    } else if ((isSmall || isLight) && align === 'center') {
-      // Footer block
-      parsedBlocks.push({
-        id: bid(), type: 'footer',
-        text, fontSize, align, color: textColor, bgColor, padding
-      });
-    } else {
-      // Regular text block
-      parsedBlocks.push({
-        id: bid(), type: 'text',
-        text, fontSize, color: textColor, bgColor, align,
-        lineHeight: lineHeight > 3 ? 1.7 : lineHeight,
-        padding
-      });
-    }
-  }
-
-  // Try to extract subject from <title> tag
+  // ── Subject ──
   const titleEl = doc.querySelector('title');
   const subject = titleEl && titleEl.textContent.trim() !== 'Email' ? titleEl.textContent.trim() : '';
 
-  return { blocks: parsedBlocks, idCounter: counter, subject };
+  // ── Strategy A: Mailforge-exported HTML ──
+  // Structure: body > outer table > tr > td > 600px table > tr > td > [block tables stacked]
+  // Each block is its own <table> with class="block-cell" on the inner <td>
+  let mailforgeBlocks = [];
+  doc.querySelectorAll('table').forEach(t => {
+    const w = t.getAttribute('width');
+    if (w === '600' || iStyle(t,'max-width') === '600px') {
+      const directTd = t.querySelector(':scope > tbody > tr > td');
+      if (directTd) {
+        const childTables = Array.from(directTd.children).filter(c => c.tagName === 'TABLE');
+        if (childTables.length >= 2) {
+          // Looks like Mailforge stacked blocks
+          mailforgeBlocks = childTables;
+        }
+      }
+    }
+  });
+
+  if (mailforgeBlocks.length > 0) {
+    // Parse each stacked block table
+    for (const table of mailforgeBlocks) {
+      const td = table.querySelector('td');
+      if (!td) continue;
+      const bgColor = color(table,'background') || color(table,'background-color') ||
+                      color(td,'background') || color(td,'background-color') || '#ffffff';
+      const padMatch = (td.getAttribute('style')||'').match(/padding(?:-top)?\s*:\s*([\d.]+)px/i);
+      const padding = padMatch ? parseFloat(padMatch[1]) : 24;
+
+      // Button
+      const btnA = td.querySelector('table td a');
+      if (btnA) {
+        const btnTd = btnA.closest('td');
+        parsedBlocks.push({ id:bid(), type:'button',
+          text: btnA.textContent.trim()||'Click Here',
+          url: btnA.getAttribute('href')||'https://',
+          bgColor: color(btnTd,'background')||color(btnTd,'background-color')||'#e8a020',
+          textColor: color(btnA,'color')||'#ffffff',
+          fontSize: num(btnA,'font-size',15), align: iStyle(td,'text-align')||'center',
+          padding, btnPadH: num(btnA,'padding-left',28)||num(btnA,'padding-right',28)||28,
+          btnPadV: num(btnA,'padding-top',14)||num(btnA,'padding-bottom',14)||14,
+          borderRadius: num(btnTd,'border-radius',6) });
+        continue;
+      }
+      // Image
+      const img = td.querySelector('img');
+      if (img && !td.querySelector('a')) {
+        const iw = parseInt(img.getAttribute('width'))||536;
+        parsedBlocks.push({ id:bid(), type:'image',
+          src: img.getAttribute('src')||'', alt: img.getAttribute('alt')||'',
+          align: iStyle(td,'text-align')||'center',
+          width: Math.min(100,Math.max(10,Math.round(iw/536*100))), padding, bgColor });
+        continue;
+      }
+      // Divider
+      if ((td.getAttribute('style')||'').includes('border-top')) {
+        const bt = iStyle(td,'border-top')||'1px solid #dddddd';
+        parsedBlocks.push({ id:bid(), type:'divider',
+          color: toHex(bt.match(/#[0-9a-fA-F]{3,6}/)?.[0])||'#dddddd',
+          thickness: parseFloat(bt)||1, padding, bgColor }); continue;
+      }
+      // Spacer
+      const tdTxt = td.textContent.replace(/\u00a0/g,'').trim();
+      const hm = (td.getAttribute('style')||'').match(/height\s*:\s*([\d.]+)px/i);
+      if (!tdTxt && hm) { parsedBlocks.push({id:bid(),type:'spacer',height:parseFloat(hm[1]),bgColor}); continue; }
+      // Text/heading/header/footer
+      const text = elText(td);
+      if (!text) continue;
+      const fontSize = num(td,'font-size',15);
+      const fw = iStyle(td,'font-weight')||'400';
+      const textColor = color(td,'color')||'#333333';
+      const align = iStyle(td,'text-align')||'left';
+      const lh = num(td,'line-height',1.7);
+      const isBold = fw==='700'||fw==='bold';
+      const isLarge = fontSize>=20;
+      const isDark = bgColor&&bgColor!=='#ffffff'&&bgColor!=='#fff';
+      const isSmall = fontSize<=13;
+      const isLight = ['#888888','#888','#999999','#999','#aaaaaa','#aaa'].includes(textColor);
+      if (isDark&&isBold&&isLarge) parsedBlocks.push({id:bid(),type:'header',text,fontSize,align,bgColor,textColor,padding});
+      else if (isBold&&isLarge)    parsedBlocks.push({id:bid(),type:'heading',text,fontSize,align,color:textColor,bgColor,padding});
+      else if ((isSmall||isLight)&&align==='center') parsedBlocks.push({id:bid(),type:'footer',text,fontSize,align,color:textColor,bgColor,padding});
+      else parsedBlocks.push({id:bid(),type:'text',text,fontSize,color:textColor,bgColor,align,lineHeight:lh>3?1.7:lh,padding});
+    }
+    return { blocks: parsedBlocks, idCounter: counter, subject };
+  }
+
+  // ── Strategy B: SerialMailer rich-content HTML ──
+  // Structure: body > outer table > inner table (600-700px) > rows of <td>
+  // Each <td> may contain: <img>, <p> tags, <h2> tags, <hr>, nested button <table>
+  // We walk each content <td> row and emit blocks per child element
+
+  // Find all content <td>s — direct children of <tr>s inside the main table
+  // Skip wrapper tds that just contain other tables
+  const allTds = Array.from(doc.querySelectorAll('table tr td'));
+  const contentTds = allTds.filter(td => {
+    // Has meaningful content (not just a wrapper around another table)
+    const childTables = Array.from(td.children).filter(c => c.tagName === 'TABLE');
+    const childNonTable = Array.from(td.children).filter(c => c.tagName !== 'TABLE' && c.tagName !== 'TBODY');
+    // Is a content td if it has non-table children, or a single button table
+    if (childNonTable.length > 0) return true;
+    if (childTables.length === 1 && childTables[0].querySelector('a')) return true; // button
+    return false;
+  });
+
+  for (const td of contentTds) {
+    const tdStyle = td.getAttribute('style') || '';
+    const padMatch = tdStyle.match(/padding\s*:\s*([\d.]+)px/i);
+    const padding = padMatch ? parseFloat(padMatch[1]) : 20;
+    const bgColor = color(td,'background') || color(td,'background-color') ||
+                    color(td.closest('table'),'background-color') || '#ffffff';
+
+    // ── Button: td whose only child is a table containing an <a> ──
+    const btnA = td.querySelector('table td a');
+    if (btnA && Array.from(td.children).filter(c=>c.tagName!=='TABLE').length===0) {
+      const btnTd = btnA.closest('td');
+      const outerTd = btnA.closest('table')?.parentElement?.closest('td') || td;
+      parsedBlocks.push({ id:bid(), type:'button',
+        text: btnA.textContent.trim()||'Click Here',
+        url: btnA.getAttribute('href')||'https://',
+        bgColor: color(btnTd,'background')||color(btnTd,'background-color')||'#e8a020',
+        textColor: color(btnA,'color')||'#ffffff',
+        fontSize: num(btnA,'font-size',15),
+        align: iStyle(outerTd,'text-align')||iStyle(btnA.closest('table')?.parentElement,'text-align')||'center',
+        padding,
+        btnPadH: num(btnA,'padding-left',0)||num(btnA,'padding-right',0)||
+                 (() => { const p=iStyle(btnA,'padding'); return p?parseFloat(p.split(' ')[1]||p):28; })(),
+        btnPadV: num(btnA,'padding-top',0)||num(btnA,'padding-bottom',0)||
+                 (() => { const p=iStyle(btnA,'padding'); return p?parseFloat(p):14; })(),
+        borderRadius: num(btnTd,'border-radius',6) });
+      continue;
+    }
+
+    // ── Walk child elements of this td and emit a block per element ──
+    // Collect consecutive <p> tags into a single text block
+    const children = Array.from(td.childNodes).filter(n =>
+      n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim()));
+
+    let pendingParas = [];
+
+    function flushParas() {
+      if (pendingParas.length === 0) return;
+      const combined = pendingParas.map(p => {
+        const clone = p.cloneNode(true);
+        clone.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+        return clone.textContent.trim();
+      }).filter(Boolean).join('\n\n');
+      if (combined) {
+        parsedBlocks.push({ id:bid(), type:'text',
+          text: combined, fontSize: 15, color: '#333333',
+          bgColor, align: 'left', lineHeight: 1.6, padding });
+      }
+      pendingParas = [];
+    }
+
+    for (const child of children) {
+      if (child.nodeType === 3) continue; // skip bare text nodes between elements
+      const tag = child.tagName;
+
+      // <img> → image block
+      if (tag === 'IMG') {
+        flushParas();
+        const iw = parseInt(child.getAttribute('width'))||700;
+        parsedBlocks.push({ id:bid(), type:'image',
+          src: child.getAttribute('src')||'',
+          alt: child.getAttribute('alt')||'',
+          align: 'center', width: 100, padding, bgColor });
+        continue;
+      }
+
+      // <hr> → divider block
+      if (tag === 'HR') {
+        flushParas();
+        const hrStyle = child.getAttribute('style')||'';
+        const btMatch = hrStyle.match(/border(?:-top)?\s*:\s*([^;]+)/i);
+        const bt = btMatch ? btMatch[1] : '1px solid #e0e0e0';
+        const thk = parseFloat(bt)||1;
+        const clr = toHex(bt.match(/#[0-9a-fA-F]{3,6}/)?.[0]) || '#e0e0e0';
+        parsedBlocks.push({ id:bid(), type:'divider',
+          color: clr, thickness: thk, padding: 0, bgColor });
+        continue;
+      }
+
+      // <h1>/<h2>/<h3> → heading block
+      if (/^H[1-6]$/.test(tag)) {
+        flushParas();
+        const text = elText(child);
+        if (!text) continue;
+        const level = parseInt(tag[1]);
+        const fontSize = level===1?28:level===2?22:18;
+        const textColor = color(child,'color') || toHex(cssRule(doc,tag.toLowerCase(),'color')) || '#000000';
+        parsedBlocks.push({ id:bid(), type:'heading',
+          text, fontSize, align:'left', color:textColor, bgColor, padding });
+        continue;
+      }
+
+      // <p> → accumulate, flush when a non-p element appears
+      if (tag === 'P') {
+        pendingParas.push(child);
+        continue;
+      }
+
+      // <table> inside content td → could be a button
+      if (tag === 'TABLE') {
+        flushParas();
+        const a = child.querySelector('td a');
+        if (a) {
+          const btnTd = a.closest('td');
+          const outerAlign = iStyle(td,'text-align') || 'center';
+          const padStr = iStyle(a,'padding') || '';
+          const padParts = padStr.split(/\s+/).map(parseFloat);
+          const pV = padParts[0]||14, pH = padParts[1]||padParts[0]||28;
+          parsedBlocks.push({ id:bid(), type:'button',
+            text: a.textContent.trim()||'Click Here',
+            url: a.getAttribute('href')||'https://',
+            bgColor: color(btnTd,'background')||color(btnTd,'background-color')||'#e8a020',
+            textColor: color(a,'color')||'#ffffff',
+            fontSize: num(a,'font-size',15),
+            align: outerAlign, padding,
+            btnPadH: num(a,'padding-left',0)||num(a,'padding-right',0)||pH,
+            btnPadV: num(a,'padding-top',0)||num(a,'padding-bottom',0)||pV,
+            borderRadius: num(btnTd,'border-radius',6) });
+        }
+        continue;
+      }
+
+      // anything else — treat as a text node
+      const text = child.textContent.trim();
+      if (text) pendingParas.push(child);
+    }
+
+    flushParas();
+  }
+
+  // De-duplicate: if the same block appears to have been picked up from nested tds, keep first occurrence
+  const seen = new Set();
+  const deduped = parsedBlocks.filter(b => {
+    const key = b.type + '|' + (b.text||b.src||b.height||'');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return { blocks: deduped, idCounter: counter, subject };
 }
 
 // ── Init ───────────────────────────────────────────────
